@@ -51,7 +51,18 @@ function renderTable() {
   listaAlistamiento.forEach((item, index) => {
     const tr = document.createElement('tr');
     tr.id = `row-${index}`;
-    if (item.completado) tr.classList.add('alistado');
+
+    if (item.completado) {
+      const cantAlistada = Number(item.alistados) || 0;
+      const cantSolicitada = Number(item.solicitados) || 0;
+
+      if (cantAlistada < cantSolicitada) {
+        tr.classList.add('parcial');   // Amarillo: faltan unidades
+      } else {
+        tr.classList.add('alistado');  // Verde: completo o superior
+      }
+    }
+
     if (indiceActivo === index) tr.classList.add('active-row');
 
     tr.innerHTML = `
@@ -72,7 +83,6 @@ function renderTable() {
   });
   actualizarContadores();
 }
-
 function mostrarMensaje(texto, tipo) {
   feedback.innerText = texto;
   feedback.className = `status-msg msg-${tipo}`;
