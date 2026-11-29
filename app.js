@@ -7,6 +7,7 @@ let catalogoMaestro = (Array.isArray(cacheLocal) && cacheLocal.length > 0)
 let listaAlistamiento = JSON.parse(localStorage.getItem('bodega_alistamiento')) || [];
 let indiceActivo = null;
 let modoSuma = false;
+let ordenActual = { columna: null, ascendente: true };
 
 const scanInput = document.getElementById('scanInput');
 const topQtyInput = document.getElementById('topQtyInput');
@@ -57,9 +58,9 @@ function renderTable() {
       const cantSolicitada = Number(item.solicitados) || 0;
 
       if (cantAlistada < cantSolicitada) {
-        tr.classList.add('parcial');   // Amarillo: faltan unidades
+        tr.classList.add('parcial');
       } else {
-        tr.classList.add('alistado');  // Verde: completo o superior
+        tr.classList.add('alistado');
       }
     }
 
@@ -70,9 +71,10 @@ function renderTable() {
         <button class="btn-x" onclick="borrarItem(${index})" ${!item.completado ? 'disabled' : ''} title="Borrar cantidad">X</button>
       </td>
       <td class="col-num">${index + 1}</td>
+      <td class="col-ubic" onclick="seleccionarFila(${index}, false)">${item.ubicacion}</td>
       <td class="col-name" onclick="seleccionarFila(${index}, false)">
         <div class="prod-title"><strong>${item.nombre}</strong></div>
-        <span class="meta-tag">${item.ubicacion} | ${item.gama} | Stock: ${item.existencias}</span>
+        <span class="meta-tag">${item.gama} | Stock: ${item.existencias}</span>
       </td>
       <td class="col-qty" onclick="seleccionarFila(${index}, false)">
         <div class="qty-value">${item.completado ? item.alistados : '-'}</div>
@@ -83,9 +85,144 @@ function renderTable() {
   });
   actualizarContadores();
 }
+
+// ORDENAMIENTO DE COLUMNAS (#, Ubic., Nombre, C.)
+function ordenarTabla(columna) {
+  if (!listaAlistamiento || listaAlistamiento.length === 0) return;
+
+  const itemActivoRef = indiceActivo !== null ? listaAlistamiento[indiceActivo] : null;
+
+  if (columna === 'original') {
+    ordenActual = { columna: null, ascendente: true };
+    listaAlistamiento.sort((a, b) => (a.ordenOriginal ?? 0) - (b.ordenOriginal ?? 0));
+  } else {
+    if (ordenActual.columna === columna) {
+      ordenActual.ascendente = !ordenActual.ascendente;
+    } else {
+      ordenActual.columna = columna;
+      ordenActual.ascendente = (columna !== 'solicitados');
+    }
+
+    const dir = ordenActual.ascendente ? 1 : -1;
+
+    listaAlistamiento.sort((a, b) => {
+      if (columna === 'solicitados') {
+        return ((Number(a.solicitados) || 0) - (Number(b.solicitados) || 0)) * dir;
+      }
+      const valA = String(a[columna] || '').trim();
+      const valB = String(b[columna] || '').trim();
+      return valA.localeCompare(valB, 'es', { numeric: true, sensitivity: 'base' }) * dir;
+    });
+  }
+
+  if (itemActivoRef) {
+    indiceActivo = listaAlistamiento.indexOf(itemActivoRef);
+  }
+
+  actualizarIndicadoresOrden();
+  guardarEstado();
+  renderTable();
+}
+
+function actualizarIndicadoresOrden() {
+  ['ubicacion', 'nombre', 'solicitados'].forEach(col => {
+    const span = document.getElementById(`sort-${col}`);
+    if (!span) return;
+    span.textContent = (ordenActual.columna === col) ? (ordenActual.ascendente ? '▲' : '▼') : '';
+  });
+}
+
+function construirDatosExportacion() {
+  return listaAlistamiento.map((i, idx) => ({
+    '#': idx + 1,
+    'Ubicacion': i.ubicacion,
+    'Codigo': i.gama,
+    'Nombre': i.nombre,
+    'Existencias': i.existencias,
+    'Solicitados': i.solicitados,
+    'Alistados': i.alistados === "" ? 0 : i.alistados,
+    'Estado': i.completado ? (Number(i.alistados) < Number(i.solicitados) ? 'PARCIAL' : 'ALISTADO') : 'PENDIENTE'
+  }));
+}
+
+// Botón 1: Descarga tradicional en Excel (.xlsx)
+function exportarResultado() {
+  if (listaAlistamiento.length === 0) {
+    mostrarMensaje('No hay datos para exportar', 'error');
+    return;
+  }
+  const ws = XLSX.utils.json_to_sheet(construirDatosExportacion());
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Alistamiento");
+
+  const nombreArchivo = `Alistamiento_${new Date().toISOString().slice(0, 10)}.xlsx`;
+  const base64Excel = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
+  const enlace = document.createElement('a');
+  enlace.href = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + base64Excel;
+  enlace.download = nombreArchivo;
+  document.body.appendChild(enlace);
+  enlace.click();
+  document.body.removeChild(enlace);
+  mostrarMensaje('Excel descargado correctamente', 'ok');
+}
+
+// Botón 2: Abre Gmail / Outlook / WhatsApp directamente
+async function compartirPorCorreo() {
+  if (listaAlistamiento.length === 0) {
+    mostrarMensaje('No hay datos para enviar', 'error');
+    return;
+  }
+
+  const fecha = new Date().toISOString().slice(0, 10);
+  const ws = XLSX.utils.json_to_sheet(construirDatosExportacion());
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, "Alistamiento");
+
+  const completados = listaAlistamiento.filter(i => i.completado).length;
+  const textoResumen = `Reporte de alistamiento (${fecha}) - Completados: ${completados}/${listaAlistamiento.length}`;
+
+  // Intento 1: Compartir archivo .xlsx
+  const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+  const fileXlsx = new File([excelBuffer], `Alistamiento_${fecha}.xlsx`, {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  });
+
+  if (navigator.canShare && navigator.canShare({ files: [fileXlsx] })) {
+    try {
+      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileXlsx] });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  // Intento 2: Compartir archivo .csv
+  const csvTexto = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
+  const fileCsv = new File(["\uFEFF" + csvTexto], `Alistamiento_${fecha}.csv`, { type: 'text/csv' });
+
+  if (navigator.canShare && navigator.canShare({ files: [fileCsv] })) {
+    try {
+      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileCsv] });
+      return;
+    } catch (e) {
+      if (e.name === 'AbortError') return;
+    }
+  }
+
+  // Intento 3: Abrir app de correo directamente (mailto:)
+  const lineas = listaAlistamiento.map(i =>
+    `${i.gama} | ${i.nombre} | Solic: ${i.solicitados} | Alist: ${i.alistados === "" ? 0 : i.alistados}`
+  ).join('\n');
+
+  const asunto = encodeURIComponent(`Alistamiento Finalizado - ${fecha}`);
+  const cuerpo = encodeURIComponent(`${textoResumen}\n\n${lineas}`);
+  window.location.href = `mailto:?subject=${asunto}&body=${cuerpo}`;
+}
+
 function mostrarMensaje(texto, tipo) {
   feedback.innerText = texto;
   feedback.className = `status-msg msg-${tipo}`;
+  feedback.style.display = 'block';
   if (navigator.vibrate && tipo === 'error') navigator.vibrate([200, 100, 200]);
   setTimeout(() => { feedback.style.display = 'none'; }, 3500);
 }
@@ -156,14 +293,14 @@ function procesarCodigoEscaneado(rawCode) {
 
   // 1. Si no existe en la base de datos ni en la lista actual -> Alerta roja
   if (!registroBase && index === -1) {
-    mostrarMensaje(`🚫 Código ${cleanInput} no existe en la base de datos`, 'error');
+    mostrarMensaje(`Error: Código ${cleanInput} no existe en la base de datos`, 'error');
     abrirModalNoEncontrado(`El código ingresado:\n"${cleanInput}"\n\nNO está registrado en la base de datos de productos.`);
     return;
   }
 
   // 2. Si existe en la base de datos pero no está pedido en el alistamiento del día
   if (registroBase && index === -1) {
-    mostrarMensaje(`⚠️ ${codigoGama} existe en base, pero no está en este alistamiento`, 'error');
+    mostrarMensaje(`Aviso: ${codigoGama} existe en base, pero no está en este alistamiento`, 'error');
     abrirModalNoEncontrado(`Código reconocido como: ${codigoGama}\n\nEste producto NO está solicitado en la lista de alistamiento actual.`);
     return;
   }
@@ -197,7 +334,6 @@ topQtyInput.addEventListener('keydown', function(e) {
     e.preventDefault();
     const rawVal = this.value.trim();
 
-    // Si el valor tiene más de 4 cifras (> 9999), retrocede al campo Gama y lo valida como código
     if (rawVal !== '' && (Number(rawVal) > 9999 || rawVal.length > 4)) {
       this.value = '';
       this.disabled = true;
@@ -220,10 +356,10 @@ topQtyInput.addEventListener('keydown', function(e) {
 
       if (modoSuma && listaAlistamiento[indiceActivo].completado) {
         listaAlistamiento[indiceActivo].alistados = previa + cantidadIngresada;
-        mostrarMensaje(`➕ Sumado: ${previa} + ${cantidadIngresada} = ${listaAlistamiento[indiceActivo].alistados} (${listaAlistamiento[indiceActivo].nombre})`, 'ok');
+        mostrarMensaje(`Sumado: ${previa} + ${cantidadIngresada} = ${listaAlistamiento[indiceActivo].alistados} (${listaAlistamiento[indiceActivo].nombre})`, 'ok');
       } else {
         listaAlistamiento[indiceActivo].alistados = cantidadIngresada;
-        mostrarMensaje(`✅ Guardado: ${listaAlistamiento[indiceActivo].nombre} (${cantidadIngresada})`, 'ok');
+        mostrarMensaje(`Guardado: ${listaAlistamiento[indiceActivo].nombre} (${cantidadIngresada})`, 'ok');
       }
       listaAlistamiento[indiceActivo].completado = true;
     }
@@ -259,7 +395,7 @@ function borrarItem(index) {
   }
   guardarEstado();
   renderTable();
-  mostrarMensaje(`🗑️ Eliminado: ${item.nombre}`, 'error');
+  mostrarMensaje(`Eliminado: ${item.nombre}`, 'error');
   scanInput.focus();
 }
 
@@ -365,12 +501,13 @@ document.getElementById('excelAlistamiento').addEventListener('change', function
     const datos = rows.slice(1).filter(r => normalizarCodigo(r[1]) !== "");
 
     if (datos.length === 0 || datos[0].length < 5) {
-      mostrarMensaje('❌ El archivo debe tener 5 columnas', 'error');
+      mostrarMensaje('Error: El archivo debe tener 5 columnas', 'error');
       e.target.value = '';
       return;
     }
 
-    listaAlistamiento = datos.map(r => ({
+    listaAlistamiento = datos.map((r, idx) => ({
+      ordenOriginal: idx,
       ubicacion: String(r[0]).trim(),
       gama: normalizarCodigo(r[1]),
       nombre: String(r[2]).trim(),
@@ -380,6 +517,8 @@ document.getElementById('excelAlistamiento').addEventListener('change', function
       completado: false
     }));
 
+    ordenActual = { columna: null, ascendente: true };
+    actualizarIndicadoresOrden();
     indiceActivo = null;
     modoSuma = false;
     topNameInput.value = '';
@@ -388,7 +527,7 @@ document.getElementById('excelAlistamiento').addEventListener('change', function
     qtyLabel.innerText = 'C.';
     guardarEstado();
     renderTable();
-    mostrarMensaje(`📂 Cargados ${listaAlistamiento.length} ítems`, 'ok');
+    mostrarMensaje(`Cargados ${listaAlistamiento.length} ítems`, 'ok');
     scanInput.focus();
     e.target.value = '';
   };
@@ -415,70 +554,17 @@ document.getElementById('excelCatalogo').addEventListener('change', function(e) 
 
     localStorage.setItem('bodega_catalogo', JSON.stringify(catalogoMaestro));
     actualizarContadores();
-    mostrarMensaje(`🗂️ Base actualizada: ${catalogoMaestro.length} códigos`, 'ok');
+    mostrarMensaje(`Base actualizada: ${catalogoMaestro.length} códigos`, 'ok');
     e.target.value = '';
   };
   reader.readAsArrayBuffer(file);
 });
 
-// Exporta y abre el menú de compartir/correo de Android si está disponible
-async function exportarResultado() {
-  if (listaAlistamiento.length === 0) {
-    mostrarMensaje('⚠️ No hay datos para exportar', 'error');
-    return;
-  }
-
-  const datosExportar = listaAlistamiento.map((i, idx) => ({
-    '#': idx + 1,
-    'Ubicación': i.ubicacion,
-    'Código': i.gama,
-    'Nombre': i.nombre,
-    'Existencias': i.existencias,
-    'Solicitados': i.solicitados,
-    'Alistados': i.alistados === "" ? 0 : i.alistados,
-    'Estado': i.completado ? 'ALISTADO' : 'PENDIENTE'
-  }));
-
-  const ws = XLSX.utils.json_to_sheet(datosExportar);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Alistamiento");
-
-  const nombreArchivo = `Alistamiento_${new Date().toISOString().slice(0, 10)}.xlsx`;
-
-  // 1. Intentar compartir directo a Gmail / WhatsApp / Outlook (requiere HTTPS o localhost)
-  try {
-    const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-    const archivoExcel = new File([excelBuffer], nombreArchivo, {
-      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
-    });
-
-    if (navigator.canShare && navigator.canShare({ files: [archivoExcel] })) {
-      await navigator.share({
-        title: `Alistamiento Finalizado - ${new Date().toLocaleDateString()}`,
-        text: `Adjunto reporte de alistamiento (${listaAlistamiento.filter(i => i.completado).length}/${listaAlistamiento.length} ítems completados).`,
-        files: [archivoExcel]
-      });
-      mostrarMensaje('📤 Listo para enviar', 'ok');
-      return;
-    }
-  } catch (err) {
-    console.log('Compartir nativo bloqueado por HTTP, usando descarga directa...');
-  }
-
-  // 2. Descarga mediante Data URI (evita el bloqueo "descarga no segura" de Blob en HTTP local)
-  const base64Excel = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-  const enlace = document.createElement('a');
-  enlace.href = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + base64Excel;
-  enlace.download = nombreArchivo;
-  document.body.appendChild(enlace);
-  enlace.click();
-  document.body.removeChild(enlace);
-  mostrarMensaje('📥 Archivo generado', 'ok');
-}
-
 function limpiarLista() {
   if (confirm('¿Borrar toda la lista de alistamiento actual?')) {
     listaAlistamiento = [];
+    ordenActual = { columna: null, ascendente: true };
+    actualizarIndicadoresOrden();
     indiceActivo = null;
     modoSuma = false;
     topNameInput.value = '';

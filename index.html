@@ -39,26 +39,28 @@
   <div class="toolbar">
     <label class="btn">
       Alistamiento
-      <input type="file" id="excelAlistamiento" accept=".xlsx, .xls, .csv" hidden>
+      <input type="file" id="excelAlistamiento" accept="*/*" hidden>
     </label>
     <label class="btn">
       Subir Base
-      <input type="file" id="excelCatalogo" accept=".xlsx, .xls, .csv" hidden>
+      <input type="file" id="excelCatalogo" accept="*/*" hidden>
     </label>
-    <button class="btn btn-dark" onclick="abrirVisorBase()">Ver Base (<span id="catCount">0</span>)</button>
-    <button class="btn btn-primary" onclick="exportarResultado()">Exportar</button>
-    <button class="btn btn-danger" onclick="limpiarLista()" title="Limpiar lista">🗑️</button>
+    <button class="btn btn-dark" onclick="abrirVisorBase()">Base (<span id="catCount">0</span>)</button>
+    <button class="btn btn-primary" onclick="exportarResultado()">Excel</button>
+    <button class="btn btn-primary" style="background:#16a34a; border-color:#15803d;" onclick="compartirPorCorreo()">Enviar</button>
+    <button class="btn btn-danger" onclick="limpiarLista()" title="Limpiar lista">Limpiar</button>
   </div>
 
-  <!-- TABLA DE 4 COLUMNAS: X | # | Nombre | C. -->
-  <div class="grid-container">
-    <table>
+  <!-- TABLA PRINCIPAL DE ALISTAMIENTO -->
+  <div class="table-container">
+    <table id="mainTable">
       <thead>
         <tr>
           <th class="col-del">X</th>
-          <th class="col-num">#</th>
-          <th class="col-name">Nombre</th>
-          <th class="col-qty">C.</th>
+          <th class="col-num sortable" onclick="ordenarTabla('original')" title="Orden original">#</th>
+          <th class="col-ubic sortable" onclick="ordenarTabla('ubicacion')">Ubic. <span id="sort-ubicacion"></span></th>
+          <th class="col-name sortable" onclick="ordenarTabla('nombre')">Nombre <span id="sort-nombre"></span></th>
+          <th class="col-qty sortable" onclick="ordenarTabla('solicitados')">C. <span id="sort-solicitados"></span></th>
         </tr>
       </thead>
       <tbody id="tableBody"></tbody>
@@ -68,18 +70,18 @@
   <!-- MODAL 1: ALERTA DE PRODUCTO DUPLICADO (SUMA CANTIDADES) -->
   <div id="dupModal" class="modal-overlay">
     <div class="modal-box">
-      <div class="modal-icon">⚠️</div>
-      <h3 class="modal-title-warn">¡PRODUCTO YA INGRESADO!</h3>
+      <div class="modal-icon">!</div>
+      <h3 class="modal-title-warn">PRODUCTO YA INGRESADO</h3>
       <p id="dupText" class="modal-text-warn"></p>
-      <button id="btnConfirmDup" class="btn-modal-warn" onclick="cerrarModalDuplicado()">SUMAR MÁS UNIDADES</button>
+      <button id="btnConfirmDup" class="btn-modal-warn" onclick="cerrarModalDuplicado()">INGRESAR UNIDADES</button>
     </div>
   </div>
 
   <!-- MODAL 2: ALERTA DE CÓDIGO NO REGISTRADO EN LA BASE DE DATOS -->
   <div id="notFoundModal" class="modal-overlay">
     <div class="modal-box-error">
-      <div class="modal-icon"></div>
-      <h3 class="modal-title-err">¡CÓDIGO NO ENCONTRADO!</h3>
+      <div class="modal-icon">X</div>
+      <h3 class="modal-title-err">CÓDIGO NO ENCONTRADO</h3>
       <p id="notFoundText" class="modal-text-err"></p>
       <button id="btnCloseNotFound" class="btn-modal-err" onclick="cerrarModalNoEncontrado()">ACEPTAR</button>
     </div>
@@ -90,16 +92,16 @@
     <div class="db-modal-box">
       <div class="db-modal-header">
         <strong class="db-modal-title">Base de Códigos (<span id="dbModalCount">0</span>)</strong>
-        <button class="btn-close-db" onclick="cerrarVisorBase()">Cerrar ✕</button>
+        <button class="btn-close-db" onclick="cerrarVisorBase()">Cerrar</button>
       </div>
       
-      <input type="text" id="dbSearchInput" class="db-search-input" oninput="filtrarBaseDatos()" placeholder=" Buscar por Gama, EAN o Caja...">
+      <input type="text" id="dbSearchInput" class="db-search-input" oninput="filtrarBaseDatos()" placeholder="Buscar por Gama, EAN o Caja...">
       
       <div class="db-table-scroll">
-        <table>
+        <table class="db-table">
           <thead>
             <tr>
-              <th>Cód. Gama</th>
+              <th>Código Gama</th>
               <th>EAN Unidad</th>
               <th>DUN-14 Caja</th>
             </tr>
