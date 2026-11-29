@@ -166,7 +166,7 @@ function exportarResultado() {
   mostrarMensaje('Excel descargado correctamente', 'ok');
 }
 
-// Botón 2: Abre Gmail / Outlook / WhatsApp directamente
+// Botón 2: Adjunta archivo compatible con Android (.csv para Excel) directo a Gmail / Outlook
 async function compartirPorCorreo() {
   if (listaAlistamiento.length === 0) {
     mostrarMensaje('No hay datos para enviar', 'error');
@@ -175,50 +175,35 @@ async function compartirPorCorreo() {
 
   const fecha = new Date().toISOString().slice(0, 10);
   const ws = XLSX.utils.json_to_sheet(construirDatosExportacion());
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Alistamiento");
-
   const completados = listaAlistamiento.filter(i => i.completado).length;
   const textoResumen = `Reporte de alistamiento (${fecha}) - Completados: ${completados}/${listaAlistamiento.length}`;
 
-  // Intento 1: Compartir archivo .xlsx
-  const excelBuffer = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  const fileXlsx = new File([excelBuffer], `Alistamiento_${fecha}.xlsx`, {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  // Generar archivo .csv con BOM UTF-8 (Excel lo abre en columnas y Android SÍ permite adjuntarlo)
+  const csvTexto = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
+  const fileCsv = new File(["\uFEFF" + csvTexto], `Alistamiento_${fecha}.csv`, {
+    type: 'text/csv;charset=utf-8;'
   });
 
-  if (navigator.canShare && navigator.canShare({ files: [fileXlsx] })) {
+  // 1. En HTTPS (GitHub Pages / Intranet SSL): abre menú nativo de Android con archivo adjunto
+  if (navigator.share) {
     try {
-      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileXlsx] });
+      await navigator.share({
+        title: `Alistamiento ${fecha}`,
+        text: textoResumen,
+        files: [fileCsv]
+      });
       return;
     } catch (e) {
-      if (e.name === 'AbortError') return;
+      if (e.name === 'AbortError') return; // El usuario cerró el menú manualmente
     }
   }
 
-  // Intento 2: Compartir archivo .csv
-  const csvTexto = XLSX.utils.sheet_to_csv(ws, { FS: ';' });
-  const fileCsv = new File(["\uFEFF" + csvTexto], `Alistamiento_${fecha}.csv`, { type: 'text/csv' });
-
-  if (navigator.canShare && navigator.canShare({ files: [fileCsv] })) {
-    try {
-      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileCsv] });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  }
-
-  // Intento 3: Abrir app de correo directamente (mailto:)
-  const lineas = listaAlistamiento.map(i =>
-    `${i.gama} | ${i.nombre} | Solic: ${i.solicitados} | Alist: ${i.alistados === "" ? 0 : i.alistados}`
-  ).join('\n');
-
+  // 2. Respaldo si estás en HTTP local (Live Server sin SSL): descarga el .xlsx y abre correo
+  exportarResultado();
   const asunto = encodeURIComponent(`Alistamiento Finalizado - ${fecha}`);
-  const cuerpo = encodeURIComponent(`${textoResumen}\n\n${lineas}`);
+  const cuerpo = encodeURIComponent(`${textoResumen}\n\n(Adjuntar archivo Alistamiento_${fecha}.xlsx de la carpeta Descargas)`);
   window.location.href = `mailto:?subject=${asunto}&body=${cuerpo}`;
 }
-
 function mostrarMensaje(texto, tipo) {
   feedback.innerText = texto;
   feedback.className = `status-msg msg-${tipo}`;
