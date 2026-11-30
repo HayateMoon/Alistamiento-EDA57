@@ -13,14 +13,20 @@
   font-family: Arial, Helvetica, sans-serif;
 }
 
-body {
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
   margin: 0;
-  padding: 6px;
+  padding: 0;
   background: var(--bg-app);
+}
+
+body {
+  padding: 6px;
   padding-bottom: 60px;
 }
 
-/* PANEL SUPERIOR (Estilo Gama: Código + C. arriba, Nombre abajo) */
+/* PANEL SUPERIOR (Estilo Gama: Código + C. arriba, Gama / Nombre abajo) */
 .capture-panel {
   position: sticky;
   top: 0;
@@ -145,12 +151,15 @@ body {
   flex: 0.4;
 }
 
-/* TABLA PRINCIPAL DE 4 COLUMNAS (X | # | Nombre | C.) */
+/* CONTENEDOR Y TABLA PRINCIPAL DE 5 COLUMNAS AJUSTADA A PANTALLA */
+.table-container,
 .grid-container {
+  width: 100%;
+  max-width: 100%;
   background: white;
   border: 2px solid #475569;
   border-radius: 4px;
-  overflow-x: auto;
+  overflow-x: hidden;
 }
 
 table {
@@ -159,9 +168,14 @@ table {
   font-size: 13px;
 }
 
+#mainTable {
+  width: 100%;
+  table-layout: fixed;
+}
+
 th, td {
   border: 1px solid #94a3b8;
-  padding: 6px 5px;
+  padding: 6px 4px;
   vertical-align: middle;
 }
 
@@ -173,10 +187,42 @@ th {
   font-size: 12px;
 }
 
-.col-del { width: 32px; text-align: center; }
-.col-num { width: 34px; text-align: center; font-weight: bold; color: #475569; }
-.col-name { text-align: left; }
-.col-qty { width: 65px; text-align: center; font-weight: bold; }
+/* Distribución exacta de las 5 columnas para pantalla compacta EDA57 */
+#mainTable .col-del  { width: 32px; text-align: center; }
+#mainTable .col-num  { width: 28px; text-align: center; font-weight: bold; color: #64748b; }
+#mainTable .col-ubic {
+  width: 62px;
+  text-align: left;
+  font-weight: 700;
+  font-size: 11px;
+  color: #334155;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+}
+#mainTable .col-name {
+  width: auto;
+  text-align: left;
+  white-space: normal;
+  word-wrap: break-word;
+  overflow-wrap: anywhere;
+  line-height: 1.25;
+}
+#mainTable .col-qty  { width: 54px; text-align: center; font-weight: bold; }
+
+#mainTable .prod-title {
+  white-space: normal;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+}
+
+#mainTable .meta-tag {
+  display: block;
+  white-space: normal;
+  word-break: break-word;
+  font-size: 11px;
+  color: #475569;
+  margin-top: 2px;
+}
 
 .qty-value {
   font-size: 15px;
@@ -228,6 +274,21 @@ tr.parcial .qty-value {
   color: #a16207;
 }
 
+/* Encabezados ordenables al tacto */
+th.sortable {
+  cursor: pointer;
+  user-select: none;
+}
+
+th.sortable:active {
+  background-color: #94a3b8;
+}
+
+th.sortable span {
+  font-size: 10px;
+  color: #2563eb;
+}
+
 /* MODALES */
 .modal-overlay {
   display: none;
@@ -240,7 +301,7 @@ tr.parcial .qty-value {
   padding: 12px;
 }
 
-.modal-icon { font-size: 36px; }
+.modal-icon { font-size: 36px; font-weight: bold; }
 
 .modal-box {
   background: #fef08a;
@@ -338,26 +399,4 @@ tr.parcial .qty-value {
   margin-top: 8px; width: 100%; padding: 9px; background: #0f172a;
   color: white; border: none; border-radius: 4px; font-weight: bold;
   font-size: 12px; cursor: pointer;
-}
-
-/* Distribución de las 5 columnas para pantalla compacta EDA57 */
-.col-del  { width: 32px; text-align: center; }
-.col-num  { width: 26px; text-align: center; color: #64748b; }
-.col-ubic { width: 68px; text-align: left; font-weight: 700; font-size: 11px; color: #334155; white-space: nowrap; }
-.col-name { text-align: left; }
-.col-qty  { width: 52px; text-align: center; }
-
-/* Encabezados ordenables al tacto */
-th.sortable {
-  cursor: pointer;
-  user-select: none;
-}
-
-th.sortable:active {
-  background-color: #cbd5e1;
-}
-
-th.sortable span {
-  font-size: 10px;
-  color: #2563eb;
-}
+}s
