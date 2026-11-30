@@ -145,7 +145,7 @@ function construirDatosExportacion() {
   }));
 }
 
-// Botón 1: Descarga tradicional en Excel (.xlsx)
+// Descarga directa en Excel (.xlsx)
 function exportarResultado() {
   if (listaAlistamiento.length === 0) {
     mostrarMensaje('No hay datos para exportar', 'error');
@@ -166,59 +166,6 @@ function exportarResultado() {
   mostrarMensaje('Excel descargado correctamente', 'ok');
 }
 
-async function compartirPorCorreo() {
-  if (listaAlistamiento.length === 0) {
-    mostrarMensaje('No hay datos para enviar', 'error');
-    return;
-  }
-
-  const fecha = new Date().toISOString().slice(0, 10);
-  const nombreExcel = `Alistamiento_${fecha}.xlsx`;
-  const datos = construirDatosExportacion();
-  const ws = XLSX.utils.json_to_sheet(datos);
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, "Alistamiento");
-
-  const completados = listaAlistamiento.filter(i => i.completado).length;
-  const textoResumen = `Reporte de alistamiento (${fecha}) - Completados: ${completados}/${listaAlistamiento.length}`;
-
-  // 1. Verificar si Android permite adjuntar .csv o .txt en este navegador
-  const csvTexto = "\uFEFF" + XLSX.utils.sheet_to_csv(ws, { FS: ';' });
-  const fileCsv = new File([csvTexto], `Alistamiento_${fecha}.csv`, { type: 'text/csv' });
-  const fileTxt = new File([csvTexto], `Alistamiento_${fecha}.txt`, { type: 'text/plain' });
-
-  if (navigator.canShare && navigator.canShare({ files: [fileCsv] })) {
-    try {
-      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileCsv] });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  } else if (navigator.canShare && navigator.canShare({ files: [fileTxt] })) {
-    // Android siempre permite .txt (al abrirlo en PC o cambiar extensión a .csv abre directo en Excel)
-    try {
-      await navigator.share({ title: `Alistamiento ${fecha}`, text: textoResumen, files: [fileTxt] });
-      return;
-    } catch (e) {
-      if (e.name === 'AbortError') return;
-    }
-  }
-
-  // 2. Si el celular bloquea adjuntos desde web: descarga el .xlsx real y abre el correo al instante
-  const base64Excel = XLSX.write(wb, { bookType: 'xlsx', type: 'base64' });
-  const enlace = document.createElement('a');
-  enlace.href = 'data:application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;base64,' + base64Excel;
-  enlace.download = nombreExcel;
-  document.body.appendChild(enlace);
-  enlace.click();
-  document.body.removeChild(enlace);
-
-  mostrarMensaje(`Descargado ${nombreExcel}. Adjúntalo en el correo`, 'ok');
-
-  const asunto = encodeURIComponent(`Alistamiento Finalizado - ${fecha}`);
-  const cuerpo = encodeURIComponent(`${textoResumen}\n\nNota: Adjuntar el archivo "${nombreExcel}" desde la carpeta Descargas.`);
-  window.open(`mailto:?subject=${asunto}&body=${cuerpo}`, '_self');
-}
 function mostrarMensaje(texto, tipo) {
   feedback.innerText = texto;
   feedback.className = `status-msg msg-${tipo}`;
