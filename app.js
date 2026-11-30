@@ -198,11 +198,11 @@ function seleccionarFila(index, sumar = false) {
 
   if (sumar && item.completado) {
     qtyLabel.innerText = `+ C. (${item.alistados})`;
-    topNameInput.value = `[SUMAR A ${item.alistados}] ${item.nombre}`;
+    topNameInput.value = `[SUMAR A ${item.alistados}] ${item.gama} - ${item.nombre}`;
     topQtyInput.value = '';
   } else {
     qtyLabel.innerText = 'C.';
-    topNameInput.value = `[${item.ubicacion}] ${item.nombre} (Solic: ${item.solicitados})`;
+    topNameInput.value = `[${item.gama}] ${item.nombre} (Solic: ${item.solicitados})`;
     topQtyInput.value = item.completado ? item.alistados : '';
   }
 
@@ -215,7 +215,6 @@ function seleccionarFila(index, sumar = false) {
   topQtyInput.focus();
   topQtyInput.select();
 }
-
 function abrirModalNoEncontrado(mensaje) {
   document.getElementById('notFoundText').innerText = mensaje;
   document.getElementById('notFoundModal').style.display = 'flex';
