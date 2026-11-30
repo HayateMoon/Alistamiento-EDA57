@@ -264,9 +264,23 @@ function procesarCodigoEscaneado(rawCode) {
   }
 }
 
-// 1. Escaneo en el campo superior "Código"
+// Al tocar o enfocar el campo "Código", limpia cualquier captura anterior pendiente
+scanInput.addEventListener('focus', function() {
+  if (indiceActivo !== null) {
+    indiceActivo = null;
+    modoSuma = false;
+    topQtyInput.value = '';
+    topQtyInput.disabled = true;
+    topNameInput.value = '';
+    qtyLabel.innerText = 'C.';
+    renderTable();
+  }
+  this.value = '';
+});
+
+// 1. Escaneo en el campo superior "Código" (Enter o Tab del lector)
 scanInput.addEventListener('keydown', function(e) {
-  if (e.key === 'Enter') {
+  if (e.key === 'Enter' || e.key === 'Tab') {
     e.preventDefault();
     const rawCode = this.value;
     this.value = '';
